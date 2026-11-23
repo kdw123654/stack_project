@@ -67,8 +67,11 @@ class GeminiLLM:
               request_id: str, image: bytes | None = None) -> T:
         if not self.configured:
             raise AppError("LLM_NOT_CONFIGURED", f".env에 {self.key_name}를 설정해 주세요.", 503)
+        if image is not None and self.upstage:
+            # Solar는 이미지 입력 미지원. 글만 보내면 없는 글자를 지어낼 수 있어서 OCR은 건너뛰어요(경고로 남음).
+            raise AppError("OCR_UNSUPPORTED", "현재 AI(Upstage)는 이미지 속 글자를 읽지 못해요.", 422)
         content = [{"type": "text", "text": payload}]
-        if image is not None and not self.upstage:  # Solar는 이미지 입력 미지원 → 글만 보냄
+        if image is not None:
             encoded = base64.b64encode(image).decode("ascii")
             content.append({"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded}"}})
         response_format = {"type": "json_schema", "json_schema": {

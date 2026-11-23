@@ -69,12 +69,35 @@ def analyze(llm: LLM, settings: Settings, mode: Mode, documents: dict[str, Extra
     return output, raw, sorted(set(warnings))
 
 
+RESUME_SECTIONS = [("title", "활동명"), ("organization", "기관·소속"), ("period", "기간"),
+                   ("role", "역할"), ("achievement", "주요 성과")]
+
+
+def resume_sections(sections: list[ResultSection]) -> list[ResultSection]:
+    """이력서 칸은 AI가 어떻게 답하든 항상 5칸·같은 순서로 (키 중복·누락 방지).
+
+    같은 키가 여러 번 오면 내용을 줄바꿈으로 합치고, 없는 칸은 비운 채 '확인 필요'로 둬요.
+    이력서 칸이 아닌 키로 온 내용은 버리지 않고 '주요 성과'에 "라벨: 내용"으로 붙여요(확인 필요).
+    """
+    known = {key for key, _ in RESUME_SECTIONS}
+    extra = [ResultSection(key="achievement", label=s.label, value=f"{s.label}: {s.value}", needsCheck=True)
+             for s in sections if s.key not in known and s.value]
+    out = []
+    for key, label in RESUME_SECTIONS:
+        same = [s for s in sections if s.key == key and s.value] + (extra if key == "achievement" else [])
+        out.append(ResultSection(
+            key=key, label=label, value="\n".join(dict.fromkeys(s.value for s in same)),
+            needsCheck=not same or any(s.needsCheck for s in same), long=key == "achievement"))
+    return out
+
+
 def to_output(mode: Mode, raw: StructuredAnalysis, documents: dict[str, ExtractedDocument]) -> AnalysisOutput:
     sections = [ResultSection(key=s.key, label=s.label, value=s.field.value or "",
                               needsCheck=s.field.needsCheck) for s in raw.sections]
     skills = [skill.value for skill in raw.skills if skill.value]
     if mode == Mode.RESUME:
-        return ResumeOutput(mode="resume", data=ResumeResult(summary=raw.summary.value or "", sections=sections, skills=skills))
+        return ResumeOutput(mode="resume", data=ResumeResult(summary=raw.summary.value or "",
+                                                             sections=resume_sections(sections), skills=skills))
     if mode == Mode.SPECUP:
         return SpecupOutput(mode="specup", data=SpecupResult(
             owned=[{"group": group.group, "items": [item.value for item in group.items if item.value]}

@@ -13,7 +13,7 @@ targetJob이 없으면 gaps=[]로 반환하고 보유 사실만 분류하세요.
 """
 
 MODE_PROMPTS = {
-    "resume": "이력서용으로 정리하세요. sections에는 title, organization, period, role, achievement 항목을 포함하세요. owned와 gaps는 빈 배열입니다.",
+    "resume": "이력서용으로 정리하세요. sections에는 key가 title(활동명), organization(기관·소속), period(기간), role(역할), achievement(주요 성과)인 항목을 각각 한 번씩, 이 순서로 넣으세요. 원문에 없는 항목은 value를 비우세요. owned와 gaps는 빈 배열입니다.",
     "specup": "보유 자격증·어학·활동·수상을 owned에 분류하고, targetJob이 있으면 근거 기반 준비 제안을 gaps로 반환하세요.",
     "portfolio": "포트폴리오용 title, category, period, overview, problem, role, team, process, outcome, metric 항목을 정리하세요. 이미지·차트·성과 수치를 상상하지 마세요. contribution은 원문에 명시된 퍼센트만 사용하세요. owned와 gaps는 빈 배열입니다.",
 }

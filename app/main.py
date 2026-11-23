@@ -22,7 +22,7 @@ def create_app(settings: Settings | None = None, llm: LLM | None = None) -> Fast
         config = settings if settings is not None else Settings()
         if llm is not None:
             provider = llm
-        elif config.llm_provider == "gemini":
+        elif config.llm_provider in ("gemini", "upstage"):
             provider = GeminiLLM(config)
         else:
             provider = OpenAILLM(config)

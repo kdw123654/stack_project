@@ -44,9 +44,14 @@ class GeminiLLM:
     def __init__(self, settings: Settings, client=None, sleep=time.sleep):
         self.settings = settings
         self.sleep = sleep
-        key = settings.gemini_api_key.get_secret_value().strip()
+        # 같은 OpenAI 호환 방식이라 Upstage Solar도 이 클래스로 불러요 (주소·키·모델만 다름)
+        self.upstage = settings.llm_provider == "upstage"
+        self.provider = "upstage" if self.upstage else "gemini"
+        self.model = settings.upstage_model if self.upstage else settings.gemini_model
+        self.key_name = "UPSTAGE_API_KEY" if self.upstage else "GEMINI_API_KEY"
+        key = (settings.upstage_api_key if self.upstage else settings.gemini_api_key).get_secret_value().strip()
         self.client = client or (openai.OpenAI(
-            api_key=key, base_url=settings.gemini_base_url,
+            api_key=key, base_url=settings.upstage_base_url if self.upstage else settings.gemini_base_url,
             timeout=settings.llm_timeout_seconds, max_retries=0,
         ) if key else None)
 
@@ -61,9 +66,9 @@ class GeminiLLM:
     def parse(self, schema: type[T], instructions: str, payload: str,
               request_id: str, image: bytes | None = None) -> T:
         if not self.configured:
-            raise AppError("LLM_NOT_CONFIGURED", ".env에 GEMINI_API_KEY를 설정해 주세요.", 503)
+            raise AppError("LLM_NOT_CONFIGURED", f".env에 {self.key_name}를 설정해 주세요.", 503)
         content = [{"type": "text", "text": payload}]
-        if image is not None:
+        if image is not None and not self.upstage:  # Solar는 이미지 입력 미지원 → 글만 보냄
             encoded = base64.b64encode(image).decode("ascii")
             content.append({"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded}"}})
         response_format = {"type": "json_schema", "json_schema": {
@@ -72,7 +77,7 @@ class GeminiLLM:
         for attempt in range(self.settings.llm_max_retries + 1):
             try:
                 response = self.client.chat.completions.create(
-                    model=self.settings.gemini_model,
+                    model=self.model,
                     messages=[{"role": "system", "content": instructions},
                               {"role": "user", "content": content}],
                     response_format=response_format,
@@ -101,8 +106,8 @@ class GeminiLLM:
             except AppError as exc:
                 error = exc
             # 원본 예외는 기록하지 않음: 문서 내용이나 키가 들어 있을 수 있음
-            logger.warning("llm_retry provider=gemini request_id=%s attempt=%s code=%s",
-                           request_id, attempt + 1, error.code)
+            logger.warning("llm_retry provider=%s request_id=%s attempt=%s code=%s",
+                           self.provider, request_id, attempt + 1, error.code)
             if attempt == self.settings.llm_max_retries:
                 raise error from None
             self.sleep(min(2 ** attempt, 4) + random.random() * 0.25)
@@ -111,7 +116,7 @@ class GeminiLLM:
     def _log_usage(self, response, request_id: str, attempt: int) -> None:
         usage = response.usage
         logger.info(json.dumps({
-            "event": "llm_usage", "provider": "gemini", "request_id": request_id, "attempt": attempt,
+            "event": "llm_usage", "provider": self.provider, "request_id": request_id, "attempt": attempt,
             "model": response.model,
             "input_tokens": usage.prompt_tokens if usage else None,
             "output_tokens": usage.completion_tokens if usage else None,

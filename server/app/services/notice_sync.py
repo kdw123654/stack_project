@@ -4,7 +4,7 @@ from typing import NamedTuple
 from urllib.parse import urljoin, urlsplit
 import httpx
 from bs4 import BeautifulSoup
-from app.config import GEMINI_API_KEY, GEMINI_MODEL
+from app.config import LLM_API_KEY, LLM_IMAGES, LLM_MODEL, LLM_URL
 from app.db import db
 
 logger = logging.getLogger("stack.notice_sync")
@@ -40,7 +40,6 @@ HEADERS = {"User-Agent": "STACK-notice-reader/1.0 (student project)"}
 CAREER_WORDS = re.compile(r"취업|채용|인턴|현장실습|특강|비교과|공모전|모집|교육|멘토|설명회|박람회|서포터즈|대외활동|창업|자격증|현직자|직무|캠프|아카데미|계절학기"
                           r"|장학|교환학생|봉사|프로그램|참가자|참여자|워크숍|세미나|경진|해커톤|챌린지")
 SKIP_WORDS = re.compile(r"뉴스레터|결과 ?발표|합격자|선정 ?결과|당첨자")
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 
 
 KINDS = ["채용", "인턴·현장실습", "특강·교육", "비교과", "공모전", "대외활동", "박람회·설명회", "창업", "기타"]
@@ -114,11 +113,12 @@ def image_part(client: httpx.Client, src:str) -> dict | None:
 
 def classify(client: httpx.Client, title: str, posted_at: str, text: str, images: list[str]) -> dict:
     content = [{"type": "text", "text": f"게시일: {posted_at}\n제목: {title}\n\n본문:\n{text or '(본문 없음, 포스터 참고)'}"}]
-    content += [part for part in (image_part(client, src) for src in images) if part]
-    body = {"model": GEMINI_MODEL,
+    if LLM_IMAGES:
+        content += [part for part in (image_part(client, src) for src in images) if part]
+    body = {"model": LLM_MODEL,
             "messages": [{"role": "system", "content": PROMPT}, {"role": "user", "content": content}],
             "response_format": {"type": "json_schema", "json_schema": {"name": "notice", "schema": SCHEMA}}}
-    r = httpx.post(GEMINI_URL, json=body, headers={"Authorization": f"Bearer {GEMINI_API_KEY}"}, timeout=90)
+    r = httpx.post(LLM_URL, json=body, headers={"Authorization": f"Bearer {LLM_API_KEY}"}, timeout=90)
     if r.status_code == 429:
         raise Ratelimited
     r.raise_for_status()
